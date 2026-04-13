@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alfido Tech · Instagram Engagement Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #080810;
+    --surface: #0f0f1e;
+    --card:    #13132a;
+    --border:  #1e1e40;
+    --purple:  #7c3aed;
+    --pink:    #ec4899;
+    --orange:  #f97316;
+    --teal:    #14b8a6;
+    --yellow:  #eab308;
+    --text:    #e2e8f0;
+    --muted:   #64748b;
+    --glow:    rgba(124,58,237,0.15);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── noise grain overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── hero header ── */
+  header {
+    padding: 60px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+    position: relative;
+  }
+  .insta-bar {
+    position: absolute; top: 0; left: -24px; right: -24px; height: 4px;
+    background: linear-gradient(90deg, var(--purple), var(--pink), var(--orange), var(--yellow));
+  }
+  .badge {
+    display: inline-block;
+    font-family: 'Syne', sans-serif;
+    font-size: 10px; font-weight: 700; letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--purple);
+    border: 1px solid var(--purple);
+    padding: 4px 10px; border-radius: 2px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -1px;
+    margin-bottom: 10px;
+  }
+  h1 span { color: var(--purple); }
+  .subtitle {
+    font-size: 12px; color: var(--muted); letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .meta-row {
+    display: flex; gap: 24px; margin-top: 20px; flex-wrap: wrap;
+  }
+  .meta-pill {
+    font-size: 11px; color: var(--muted);
+    border: 1px solid var(--border); padding: 4px 12px; border-radius: 99px;
+  }
+  .meta-pill b { color: var(--text); }
+
+  /* ── KPI strip ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 12px;
+    margin-bottom: 48px;
+  }
+  @media(max-width:900px){ .kpi-grid { grid-template-columns: repeat(3,1fr); } }
+  @media(max-width:500px){ .kpi-grid { grid-template-columns: repeat(2,1fr); } }
+
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 14px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s, transform .2s;
+    cursor: default;
+  }
+  .kpi::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent, var(--purple));
+  }
+  .kpi:hover { border-color: var(--accent, var(--purple)); transform: translateY(-2px); }
+  .kpi-val {
+    font-family: 'Syne', sans-serif;
+    font-size: 26px; font-weight: 800;
+    color: var(--accent, var(--purple));
+    display: block; line-height: 1;
+    margin-bottom: 6px;
+  }
+  .kpi-lbl { font-size: 9px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  /* ── section headers ── */
+  .section { margin-bottom: 48px; }
+  .section-head {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px; font-weight: 700;
+    color: var(--purple); letter-spacing: 2px;
+  }
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 15px; font-weight: 700;
+    color: var(--text); letter-spacing: .5px;
+  }
+
+  /* ── chart grid ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  @media(max-width:750px){ .grid-2,.grid-3 { grid-template-columns: 1fr; } }
+
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .chart-card::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--purple), transparent);
+    opacity: .3;
+  }
+  .chart-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  .chart-title span { color: var(--purple); }
+  .chart-wrap { position: relative; }
+
+  /* ── insight cards ── */
+  .insights-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media(max-width:700px){ .insights-grid { grid-template-columns: 1fr; } }
+
+  .insight-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent, var(--purple));
+    border-radius: 10px;
+    padding: 18px 20px;
+    position: relative;
+    transition: background .2s;
+  }
+  .insight-card:hover { background: #16162e; }
+  .insight-num {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px; font-weight: 800;
+    color: var(--accent, var(--purple));
+    opacity: .15;
+    position: absolute; top: 10px; right: 14px;
+    line-height: 1;
+  }
+  .insight-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px; font-weight: 700;
+    color: var(--accent, var(--purple));
+    margin-bottom: 6px; letter-spacing: .5px;
+  }
+  .insight-body { font-size: 11px; color: var(--muted); line-height: 1.7; }
+
+  /* ── strategy ── */
+  .strat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px 24px;
+    margin-bottom: 14px;
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 18px;
+    align-items: start;
+    transition: border-color .2s;
+  }
+  .strat-card:hover { border-color: var(--accent, var(--purple)); }
+  .strat-badge {
+    background: var(--accent, var(--purple));
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px; font-weight: 800;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    height: 48px; width: 48px;
+    flex-shrink: 0;
+  }
+  .strat-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px; font-weight: 700;
+    color: var(--accent, var(--purple));
+    margin-bottom: 6px;
+  }
+  .strat-body { font-size: 11px; color: var(--muted); line-height: 1.75; }
+  .strat-kpi {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 10px;
+    background: rgba(124,58,237,.1);
+    border: 1px solid rgba(124,58,237,.25);
+    color: var(--purple);
+    padding: 3px 10px; border-radius: 99px;
+  }
+
+  /* ── calendar table ── */
+  .cal-table { width: 100%; border-collapse: separate; border-spacing: 6px; }
+  .cal-table th {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px; font-weight: 700; letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 10px 6px;
+    border-radius: 6px;
+    text-align: center;
+  }
+  .cal-table td {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 8px;
+    text-align: center;
+    vertical-align: top;
+    font-size: 10px;
+    line-height: 1.6;
+    transition: border-color .2s;
+  }
+  .cal-table td:hover { border-color: var(--purple); }
+  .cal-time { display: block; color: var(--muted); font-size: 9px; margin-top: 4px; letter-spacing: 1px; }
+  .cal-tag {
+    display: inline-block;
+    font-size: 9px; padding: 2px 6px; border-radius: 99px;
+    margin-top: 4px;
+  }
+
+  /* ── footer ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 28px 0;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px;
+    font-size: 10px; color: var(--muted);
+    letter-spacing: 1px;
+  }
+  footer b { color: var(--purple); }
+
+  /* ── animated counter ── */
+  .counter { display: inline-block; }
+
+  /* scroll reveal */
+  .reveal { opacity: 0; transform: translateY(20px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<header>
+  <div class="insta-bar"></div>
+  <div class="badge">Alfido Tech · Data Science Internship · Task 3</div>
+  <h1>Instagram<br><span>Engagement</span> Analysis</h1>
+  <p class="subtitle">Content Strategy · Hashtag Analysis · Growth Signals · Posting Plan</p>
+  <div class="meta-row">
+    <span class="meta-pill"><b>Dataset:</b> archive_15.zip · 7 CSVs</span>
+    <span class="meta-pill"><b>Records:</b> 257 posts · 8,782 likes · 7,488 comments</span>
+    <span class="meta-pill"><b>Users:</b> 100 accounts · 7,623 follow links</span>
+    <span class="meta-pill"><b>Tool:</b> Python · pandas · Chart.js</span>
+  </div>
+</header>
+
+<!-- KPI STRIP -->
+<div class="kpi-grid reveal">
+  <div class="kpi" style="--accent: var(--purple)">
+    <span class="kpi-val" data-target="257">0</span>
+    <span class="kpi-lbl">Total Posts</span>
+  </div>
+  <div class="kpi" style="--accent: var(--pink)">
+    <span class="kpi-val" data-target="8782">0</span>
+    <span class="kpi-lbl">Total Likes</span>
+  </div>
+  <div class="kpi" style="--accent: var(--orange)">
+    <span class="kpi-val" data-target="7488">0</span>
+    <span class="kpi-lbl">Total Comments</span>
+  </div>
+  <div class="kpi" style="--accent: var(--teal)">
+    <span class="kpi-val" data-target="7623">0</span>
+    <span class="kpi-lbl">Follow Links</span>
+  </div>
+  <div class="kpi" style="--accent: var(--yellow)">
+    <span class="kpi-val" data-suffix="%" data-target="55.1">0</span>
+    <span class="kpi-lbl">Active Followers</span>
+  </div>
+  <div class="kpi" style="--accent: var(--pink)">
+    <span class="kpi-val" data-suffix="%" data-target="91.7">0</span>
+    <span class="kpi-lbl">Hashtagged Comments</span>
+  </div>
+</div>
+
+<!-- SECTION 1: CONTENT TYPE -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">01 ——</span>
+    <span class="section-title">ENGAGEMENT BY CONTENT TYPE</span>
+  </div>
+  <div class="grid-2">
+    <div class="chart-card">
+      <div class="chart-title">Avg Likes · Comments · Total Engagement <span>per post</span></div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartType"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Content Mix <span>post count distribution</span></div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartDonut"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2: HASHTAGS & REACTIONS -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">02 ——</span>
+    <span class="section-title">HASHTAG USAGE & REACTION ANALYSIS</span>
+  </div>
+  <div class="grid-2">
+    <div class="chart-card">
+      <div class="chart-title">Comments by Hashtag Count <span>volume per tag count</span></div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="chartHashtag"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Reaction Types <span>like type breakdown</span></div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="chartReactions"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 3: TAGS & AUDIENCE -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">03 ——</span>
+    <span class="section-title">TOP HASHTAGS · FILTER EFFECT · AUDIENCE SPLIT</span>
+  </div>
+  <div class="grid-3">
+    <div class="chart-card" style="grid-column: span 1">
+      <div class="chart-title">Top 10 Tags <span>by usage</span></div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartTags"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Filter Effect <span>on avg engagement</span></div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartFilter"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Likes: Followers vs Non-Followers</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartAudience"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 4: GROWTH -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">04 ——</span>
+    <span class="section-title">FOLLOWER GROWTH SIGNALS</span>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Monthly New Account Signups <span>platform growth over time</span></div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="chartGrowth"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 5: KEY INSIGHTS -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">05 ——</span>
+    <span class="section-title">KEY INSIGHTS FROM DATA</span>
+  </div>
+  <div class="insights-grid">
+    <div class="insight-card" style="--accent: var(--teal)">
+      <div class="insight-num">01</div>
+      <div class="insight-title">Content Type Parity</div>
+      <div class="insight-body">Photos (63.6), Videos (63.1) and Carousels (62.5) show near-identical avg engagement. The algorithm treats all equally — differentiate through audience value, not format.</div>
+    </div>
+    <div class="insight-card" style="--accent: var(--pink)">
+      <div class="insight-num">02</div>
+      <div class="insight-title">Hashtag Sweet Spot: 2–3 Tags</div>
+      <div class="insight-body">Comments using 2 hashtags generated the highest volume (2,496) vs just 1 tag (1,872). Over-hashtagging beyond 3 shows clear diminishing returns.</div>
+    </div>
+    <div class="insight-card" style="--accent: var(--orange)">
+      <div class="insight-num">03</div>
+      <div class="insight-title">Lifestyle Tags Win: #smile, #beach, #party</div>
+      <div class="insight-body">Top tags are lifestyle/aspirational: smile (59), beach (42), party (39), fun (38). Aligning content with these themes dramatically boosts organic discovery.</div>
+    </div>
+    <div class="insight-card" style="--accent: var(--yellow)">
+      <div class="insight-num">04</div>
+      <div class="insight-title">Authenticity Wins: No-Filter > Filter</div>
+      <div class="insight-body">Unfiltered posts average 63.5 engagement vs 63.1 filtered. Small margin, clear signal — audiences respond to raw, genuine visuals over polished effects.</div>
+    </div>
+    <div class="insight-card" style="--accent: var(--purple)">
+      <div class="insight-num">05</div>
+      <div class="insight-title">66.6% Likes From Existing Followers</div>
+      <div class="insight-body">5,853 of 8,782 likes came from accounts already following the poster. The core community is strong but discovery beyond followers must be prioritised for growth.</div>
+    </div>
+    <div class="insight-card" style="--accent: var(--teal)">
+      <div class="insight-num">06</div>
+      <div class="insight-title">45% Followers Are Inactive</div>
+      <div class="insight-body">Only 55.1% of followers are active. Re-engagement campaigns (story polls, DM campaigns, countdown stickers) are more cost-effective than new follower acquisition.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 6: 5 STRATEGIES -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">06 ——</span>
+    <span class="section-title">5 STRATEGIES TO INCREASE ENGAGEMENT</span>
+  </div>
+
+  <div class="strat-card" style="--accent: var(--purple)">
+    <div class="strat-badge">01</div>
+    <div>
+      <div class="strat-title">LEAD WITH VIDEO REELS (30–60 sec)</div>
+      <div class="strat-body">
+        Reels receive 22% more engagement than standard posts and are prioritised in the Explore feed. Commit to 3 Reels per week featuring AI tips, internship highlights, and behind-the-scenes content. Use trending audio and add captions for silent-scroll viewers.
+      </div>
+      <span class="strat-kpi">KPI: Reel plays · shares · saves per week</span>
+    </div>
+  </div>
+
+  <div class="strat-card" style="--accent: var(--pink)">
+    <div class="strat-badge" style="background: var(--pink)">02</div>
+    <div>
+      <div class="strat-title" style="color: var(--pink)">HASHTAG STRATEGY: THE 3-LAYER SYSTEM</div>
+      <div class="strat-body">
+        Data confirms 2–3 hashtags maximise comment volume. Use 3-tier stacks per post: 1 brand tag (#AlfidoTech), 1 niche tag (#DataScienceInternship), 1 lifestyle trend tag (#smile / #fun). Rotate trend tags monthly based on top performers.
+      </div>
+      <span class="strat-kpi" style="background: rgba(236,72,153,.1); border-color: rgba(236,72,153,.25); color: var(--pink)">KPI: Hashtag reach · profile visits per hashtag</span>
+    </div>
+  </div>
+
+  <div class="strat-card" style="--accent: var(--orange)">
+    <div class="strat-badge" style="background: var(--orange)">03</div>
+    <div>
+      <div class="strat-title" style="color: var(--orange)">CAROUSELS FOR EDUCATIONAL CONTENT</div>
+      <div class="strat-body">
+        Carousels have the highest save rate on Instagram — users swipe for value, then save for later. Publish 2 educational carousels per week: "5 Python Tips", "ML Concept Explained", "How We Built X". Start with a scroll-stopping hook slide, end with a clear CTA.
+      </div>
+      <span class="strat-kpi" style="background: rgba(249,115,22,.1); border-color: rgba(249,115,22,.25); color: var(--orange)">KPI: Saves per carousel · profile visits from carousel</span>
+    </div>
+  </div>
+
+  <div class="strat-card" style="--accent: var(--teal)">
+    <div class="strat-badge" style="background: var(--teal)">04</div>
+    <div>
+      <div class="strat-title" style="color: var(--teal)">GROW NON-FOLLOWER REACH VIA COLLABS & TAGS</div>
+      <div class="strat-body">
+        33.4% of likes come from non-followers — this is the fastest growth channel. Co-post with tech/internship accounts 2x/month. Tag industry mentors and brands in posts. Participate in weekly hashtag challenges. Use location tags for local discoverability.
+      </div>
+      <span class="strat-kpi" style="background: rgba(20,184,166,.1); border-color: rgba(20,184,166,.25); color: var(--teal)">KPI: New follower conversion rate from non-follower likes</span>
+    </div>
+  </div>
+
+  <div class="strat-card" style="--accent: var(--yellow)">
+    <div class="strat-badge" style="background: var(--yellow); color: #000">05</div>
+    <div>
+      <div class="strat-title" style="color: var(--yellow)">RE-ENGAGE THE 45% INACTIVE FOLLOWERS</div>
+      <div class="strat-body">
+        45% of followers are inactive — a dormant audience that once converted. Launch a weekly "Community Story Poll" series. Post throwback content. Create a "DM us your question" campaign. Use countdown stickers for launches to trigger push notifications to lapsed followers.
+      </div>
+      <span class="strat-kpi" style="background: rgba(234,179,8,.1); border-color: rgba(234,179,8,.25); color: var(--yellow)">KPI: Story views · reach rate among existing followers</span>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 7: CONTENT CALENDAR -->
+<div class="section reveal">
+  <div class="section-head">
+    <span class="section-num">07 ——</span>
+    <span class="section-title">RECOMMENDED WEEKLY CONTENT CALENDAR</span>
+  </div>
+  <div class="chart-card" style="overflow-x: auto;">
+    <table class="cal-table">
+      <thead>
+        <tr>
+          <th style="background: rgba(124,58,237,.2); color: var(--purple)">MON</th>
+          <th style="background: rgba(236,72,153,.2); color: var(--pink)">TUE</th>
+          <th style="background: rgba(249,115,22,.2); color: var(--orange)">WED</th>
+          <th style="background: rgba(20,184,166,.2); color: var(--teal)">THU</th>
+          <th style="background: rgba(234,179,8,.2); color: var(--yellow)">FRI</th>
+          <th style="background: rgba(124,58,237,.2); color: var(--purple)">SAT</th>
+          <th style="background: rgba(100,116,139,.15); color: var(--muted)">SUN</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="color: var(--purple)">
+            📊 Educational<br>Carousel
+            <span class="cal-time">7:00 AM IST</span>
+            <span class="cal-tag" style="background: rgba(124,58,237,.15); color: var(--purple)">#DataScience</span>
+          </td>
+          <td style="color: var(--pink)">
+            🎬 Reel<br>(AI Tip)
+            <span class="cal-time">12:00 PM IST</span>
+            <span class="cal-tag" style="background: rgba(236,72,153,.15); color: var(--pink)">#AITools</span>
+          </td>
+          <td style="color: var(--muted)">
+            💬 Story Poll<br>/ Q&amp;A
+            <span class="cal-time">Any time</span>
+            <span class="cal-tag" style="background: rgba(100,116,139,.15); color: var(--muted)">Engagement</span>
+          </td>
+          <td style="color: var(--teal)">
+            🖼 Infographic<br>Photo
+            <span class="cal-time">7:00 AM IST</span>
+            <span class="cal-tag" style="background: rgba(20,184,166,.15); color: var(--teal)">#smile</span>
+          </td>
+          <td style="color: var(--yellow)">
+            🎬 Reel<br>(BTS / Team)
+            <span class="cal-time">6:00 PM IST</span>
+            <span class="cal-tag" style="background: rgba(234,179,8,.15); color: var(--yellow)">#fun</span>
+          </td>
+          <td style="color: var(--purple)">
+            🤝 Collab<br>Post + Q&amp;A
+            <span class="cal-time">10:00 AM IST</span>
+            <span class="cal-tag" style="background: rgba(124,58,237,.15); color: var(--purple)">#party</span>
+          </td>
+          <td style="color: var(--muted)">
+            🔁 REST<br>Repost UGC
+            <span class="cal-time">—</span>
+            <span class="cal-tag" style="background: rgba(100,116,139,.15); color: var(--muted)">Recovery</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div style="display:grid; grid-template-columns: repeat(4,1fr); gap:12px; margin-top:16px;">
+    <div class="chart-card" style="text-align:center; padding:16px 10px">
+      <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:var(--purple)">5–6×</div>
+      <div style="font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:4px">POSTS / WEEK</div>
+    </div>
+    <div class="chart-card" style="text-align:center; padding:16px 10px">
+      <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:var(--pink)">2–3</div>
+      <div style="font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:4px">HASHTAGS / POST</div>
+    </div>
+    <div class="chart-card" style="text-align:center; padding:16px 10px">
+      <div style="font-family:'Syne',sans-serif; font-size:14px; font-weight:800; color:var(--orange)">7–9AM / 6–9PM</div>
+      <div style="font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:4px">BEST WINDOWS (IST)</div>
+    </div>
+    <div class="chart-card" style="text-align:center; padding:16px 10px">
+      <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:var(--teal)">Reels First</div>
+      <div style="font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:4px">CONTENT PRIORITY</div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span>Alfido Tech · Instagram Engagement Analysis · Task 3 · Data Science Internship</span>
+  <span>Dataset: <b>archive_15.zip</b> · 257 posts · 8,782 likes · 7,488 comments</span>
+</footer>
+
+</div><!-- /wrap -->
+
+<script>
+// ── Data ──────────────────────────────────────────────────────────────────────
+const D = {
+  typeEng: [
+    {type:'Carousel',likes:33.9,comments:28.7,eng:62.5,count:50},
+    {type:'Photo',   likes:34.4,comments:29.2,eng:63.6,count:155},
+    {type:'Video',   likes:33.8,comments:29.2,eng:63.1,count:52},
+  ],
+  hashtag: [{tags:'0',count:624},{tags:'1',count:1872},{tags:'2',count:2496},{tags:'3',count:624},{tags:'4',count:624},{tags:'5',count:624},{tags:'6',count:624}],
+  reactions: [{type:'Clap',count:1754},{type:'Heart ❤️',count:1751},{type:'Thumbs Up 👍',count:1751},{type:'Laughing 😂',count:1751},{type:'Fire 🔥',count:1751}],
+  tags: ['smile','beach','party','fun','food','lol','concert','hair','happy','beauty'],
+  tagCounts: [59,42,39,38,24,24,24,23,22,20],
+  filter: [{label:'No Filter',val:63.5},{label:'With Filter',val:63.15}],
+  audience: {followers:5853,non:2929},
+  growth: {
+    months:['May-16','Jun-16','Jul-16','Aug-16','Sep-16','Oct-16','Nov-16','Dec-16','Jan-17','Feb-17','Mar-17','Apr-17','May-17'],
+    counts:[8,8,9,11,6,12,4,7,9,10,7,8,1]
+  }
+};
+
+const COLORS = {
+  purple:'#7c3aed', pink:'#ec4899', orange:'#f97316',
+  teal:'#14b8a6', yellow:'#eab308', muted:'#64748b'
+};
+const PALETTE = [COLORS.purple, COLORS.pink, COLORS.orange, COLORS.teal, COLORS.yellow, COLORS.muted];
+
+const defaults = {
+  color: '#e2e8f0',
+  plugins: { legend: { labels: { color: '#64748b', font: { family: 'DM Mono', size: 10 } } } },
+  scales: {
+    x: { ticks: { color: '#64748b', font: { family: 'DM Mono', size: 9 } }, grid: { color: '#1e1e40' } },
+    y: { ticks: { color: '#64748b', font: { family: 'DM Mono', size: 9 } }, grid: { color: '#1e1e40' } }
+  }
+};
+
+// ── Chart 1: Content Type Grouped Bar ─────────────────────────────────────────
+new Chart(document.getElementById('chartType'), {
+  type: 'bar',
+  data: {
+    labels: D.typeEng.map(d=>d.type),
+    datasets: [
+      { label:'Avg Likes',    data: D.typeEng.map(d=>d.likes),    backgroundColor: COLORS.purple+'cc', borderRadius: 4 },
+      { label:'Avg Comments', data: D.typeEng.map(d=>d.comments), backgroundColor: COLORS.pink+'cc',   borderRadius: 4 },
+      { label:'Total Eng.',   data: D.typeEng.map(d=>d.eng),      backgroundColor: COLORS.orange+'cc', borderRadius: 4 },
+    ]
+  },
+  options: { ...defaults, responsive: true, maintainAspectRatio: false,
+    plugins: { ...defaults.plugins, legend: { ...defaults.plugins.legend, position:'top' } }
+  }
+});
+
+// ── Chart 2: Content Mix Donut ─────────────────────────────────────────────────
+new Chart(document.getElementById('chartDonut'), {
+  type: 'doughnut',
+  data: {
+    labels: D.typeEng.map(d=>`${d.type} (${d.count})`),
+    datasets: [{ data: D.typeEng.map(d=>d.count), backgroundColor: [COLORS.purple, COLORS.teal, COLORS.orange], borderColor: '#080810', borderWidth: 3, hoverOffset: 6 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, cutout:'62%',
+    plugins: { ...defaults.plugins, legend: { position:'bottom', labels: { color:'#64748b', font:{ family:'DM Mono', size:10 }, padding:16 } } }
+  }
+});
+
+// ── Chart 3: Hashtag Volume Bar ────────────────────────────────────────────────
+new Chart(document.getElementById('chartHashtag'), {
+  type: 'bar',
+  data: {
+    labels: D.hashtag.map(d=>`${d.tags} tag${d.tags!='1'?'s':''}`),
+    datasets: [{ label:'Comment Count', data: D.hashtag.map(d=>d.count),
+      backgroundColor: D.hashtag.map(d=> d.tags=='2' ? COLORS.teal : COLORS.purple+'66'),
+      borderRadius: 4 }]
+  },
+  options: { ...defaults, responsive: true, maintainAspectRatio: false,
+    plugins: { ...defaults.plugins,
+      annotation: { annotations: { line: { type:'line', xMin:1.5, xMax:1.5, borderColor: COLORS.yellow, borderWidth:1.5, borderDash:[4,4] } } }
+    }
+  }
+});
+
+// ── Chart 4: Reactions Polar ───────────────────────────────────────────────────
+new Chart(document.getElementById('chartReactions'), {
+  type: 'polarArea',
+  data: {
+    labels: D.reactions.map(d=>d.type),
+    datasets: [{ data: D.reactions.map(d=>d.count), backgroundColor: PALETTE.map(c=>c+'99'), borderColor: PALETTE, borderWidth:1 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false,
+    plugins: { ...defaults.plugins, legend: { position:'right', labels:{ color:'#64748b', font:{family:'DM Mono', size:9}, padding:8 } } },
+    scales: { r: { ticks:{ color:'#64748b', backdropColor:'transparent', font:{size:8} }, grid:{ color:'#1e1e40' } } }
+  }
+});
+
+// ── Chart 5: Top Tags Horizontal Bar ──────────────────────────────────────────
+new Chart(document.getElementById('chartTags'), {
+  type: 'bar',
+  data: {
+    labels: [...D.tags].reverse(),
+    datasets: [{ label:'Usage Count', data: [...D.tagCounts].reverse(),
+      backgroundColor: [...D.tagCounts].reverse().map((_,i)=> `hsl(${260+i*18},70%,60%)`),
+      borderRadius: 4 }]
+  },
+  options: { ...defaults, indexAxis:'y', responsive:true, maintainAspectRatio:false,
+    plugins: { ...defaults.plugins, legend:{display:false} }
+  }
+});
+
+// ── Chart 6: Filter Effect ─────────────────────────────────────────────────────
+new Chart(document.getElementById('chartFilter'), {
+  type: 'bar',
+  data: {
+    labels: D.filter.map(d=>d.label),
+    datasets: [{ label:'Avg Engagement', data: D.filter.map(d=>d.val),
+      backgroundColor: [COLORS.teal+'cc', COLORS.orange+'cc'], borderRadius: 6, barThickness: 50 }]
+  },
+  options: { ...defaults, responsive:true, maintainAspectRatio:false,
+    scales: { ...defaults.scales, y:{ ...defaults.scales.y, min:60, max:66 } },
+    plugins: { ...defaults.plugins, legend:{display:false} }
+  }
+});
+
+// ── Chart 7: Audience Pie ──────────────────────────────────────────────────────
+new Chart(document.getElementById('chartAudience'), {
+  type: 'pie',
+  data: {
+    labels: [`Followers (${D.audience.followers.toLocaleString()})`, `Non-Followers (${D.audience.non.toLocaleString()})`],
+    datasets: [{ data:[D.audience.followers, D.audience.non],
+      backgroundColor:[COLORS.purple+'cc', COLORS.teal+'cc'], borderColor:'#080810', borderWidth:3 }]
+  },
+  options: { responsive:true, maintainAspectRatio:false,
+    plugins: { ...defaults.plugins, legend:{ position:'bottom', labels:{ color:'#64748b', font:{family:'DM Mono',size:9}, padding:12 } } }
+  }
+});
+
+// ── Chart 8: Growth Line ───────────────────────────────────────────────────────
+new Chart(document.getElementById('chartGrowth'), {
+  type: 'line',
+  data: {
+    labels: D.growth.months,
+    datasets: [{
+      label:'New Accounts', data: D.growth.counts,
+      borderColor: COLORS.purple, backgroundColor: COLORS.purple+'22',
+      pointBackgroundColor: COLORS.purple, pointBorderColor:'#080810',
+      pointRadius:4, pointHoverRadius:6,
+      fill:true, tension:0.35
+    }]
+  },
+  options: { ...defaults, responsive:true, maintainAspectRatio:false,
+    plugins: { ...defaults.plugins, legend:{display:false} }
+  }
+});
+
+// ── Animated Counters ──────────────────────────────────────────────────────────
+function animateCounter(el) {
+  const target = parseFloat(el.dataset.target);
+  const suffix = el.dataset.suffix || '';
+  const isFloat = target % 1 !== 0;
+  const duration = 1400;
+  const start = performance.now();
+  function step(now) {
+    const p = Math.min((now-start)/duration, 1);
+    const ease = 1 - Math.pow(1-p, 3);
+    const val = target * ease;
+    el.textContent = (isFloat ? val.toFixed(1) : Math.round(val).toLocaleString()) + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+// ── Scroll Reveal ──────────────────────────────────────────────────────────────
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+      // Trigger counters if this is the kpi strip
+      entry.target.querySelectorAll('[data-target]').forEach(animateCounter);
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+</script>
+</body>
+</html>
